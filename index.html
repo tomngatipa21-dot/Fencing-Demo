@@ -591,7 +591,10 @@ async function sendMsg(){
     history.push({role:'assistant',content:reply});
   }catch(e){
     hideTyping();
-    addMsg('bot',`Sorry, I dropped out for a sec! Easiest thing is to give us a call on ${BUSINESS.phone} and we'll sort your quote.`);
+    // TEMPORARY diagnostic — shows the real reason. Revert to the friendly
+    // message below once the chat is confirmed working.
+    addMsg('bot','⚠️ '+(e.message||e));
+    // addMsg('bot',`Sorry, I dropped out for a sec! Easiest thing is to give us a call on ${BUSINESS.phone} and we'll sort your quote.`);
     console.error(e);
   }
   document.getElementById('sendBtn').disabled=false;
@@ -606,22 +609,29 @@ async function sendMsg(){
    Once deployed, you can delete the fallback block if you want.
    ------------------------------------------------------------ */
 async function askAssistant(){
-  let data;
+  let res=null;
   try{
-    const res=await fetch("/api/chat",{
+    res=await fetch("/api/chat",{
       method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({system:SYSTEM_PROMPT,messages:history})
     });
-    if(!res.ok) throw new Error("no backend");
-    data=await res.json();
-    if(data.error) throw new Error("backend error");
-  }catch(_){
-    // ---- preview fallback (remove after deploying) ----
-    const res=await fetch("https://api.anthropic.com/v1/messages",{
+  }catch(_){ res=null; }
+
+  // No backend found (e.g. this Claude preview) → direct call so you can still test.
+  if(!res || res.status===404){
+    const r=await fetch("https://api.anthropic.com/v1/messages",{
       method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:1000,system:SYSTEM_PROMPT,messages:history})
     });
-    data=await res.json();
+    const d=await r.json();
+    return d.content.filter(b=>b.type==="text").map(b=>b.text).join("\n").trim();
+  }
+
+  // Backend responded — if it errored, surface the REAL reason.
+  const data=await res.json();
+  if(!res.ok || data.error || data.type==="error"){
+    const msg=(data.error&&(data.error.message||data.error))||JSON.stringify(data).slice(0,180);
+    throw new Error("Backend "+res.status+": "+msg);
   }
   return data.content.filter(b=>b.type==="text").map(b=>b.text).join("\n").trim();
 }
