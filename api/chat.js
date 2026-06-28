@@ -1,20 +1,26 @@
 // ============================================================
 //  /api/chat.js  —  Vercel serverless backend for the demo chat
 // ============================================================
-//  This keeps your API key OFF the website. The browser talks to
-//  THIS file (same domain), and this file talks to Claude using a
-//  key stored in Vercel's settings — never visible to the visitor.
+//  Keeps your API key OFF the website. The browser talks to THIS
+//  file (same domain); this file talks to Claude using a key stored
+//  in Vercel's settings — never visible to the visitor.
 //
 //  SETUP (one time):
-//   1. This file must live at:  /api/chat.js  in your project.
-//   2. In Vercel → your project → Settings → Environment Variables,
-//      add:   ANTHROPIC_API_KEY = (your key, starts with sk-ant-)
-//   3. Redeploy. Done.
+//   1. This file must live at:  /api/chat.js
+//   2. Vercel → project → Settings → Environment Variables:
+//        ANTHROPIC_API_KEY = your key (starts with sk-ant-)
+//      IMPORTANT: tick the "Production" box when adding it.
+//   3. Deployments → redeploy the latest build so the key applies.
 // ============================================================
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
+  }
+
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) {
+    return res.status(500).json({ error: "Missing ANTHROPIC_API_KEY env var" });
   }
 
   try {
@@ -24,7 +30,7 @@ export default async function handler(req, res) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-api-key": process.env.ANTHROPIC_API_KEY,
+        "x-api-key": key,
         "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
@@ -38,7 +44,8 @@ export default async function handler(req, res) {
     });
 
     const data = await response.json();
-    return res.status(200).json(data);
+    // Pass Claude's real status through so the front end can show the actual error.
+    return res.status(response.status).json(data);
   } catch (err) {
     return res.status(500).json({ error: String(err) });
   }
